@@ -1,497 +1,370 @@
-
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>EV GeoSpeed - TCE</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-
-    <link rel="stylesheet"
-    href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
-
-    <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
-
-    <style>
-        body {
-            margin: 0;
-            font-family: Arial;
-        }
-
-        h2 {
-            background: #172554;
-            color: white;
-            text-align: center;
-            padding: 12px;
-            margin: 0;
-        }
-
-        #controls {
-            padding: 12px;
-            text-align: center;
-            background: #eeeeee;
-        }
-
-        button {
-            padding: 10px;
-            margin: 4px;
-            cursor: pointer;
-        }
-
-        #status {
-            text-align: center;
-            padding: 10px;
-            font-weight: bold;
-        }
-
-        #gpsInfo {
-            background: #e0f2fe;
-            padding: 12px;
-            text-align: center;
-            font-weight: bold;
-        }
-
-        #map {
-            height: 65vh;
-            width: 100%;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EV GeoSpeed - TCE Campus</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, sans-serif; color: #172033; }
+  h2 { background:#172554; color:white; text-align:center; padding:13px 10px; margin:0; font-size:20px; }
+  #controls { padding:12px; background:#f1f5f9; display:flex; flex-wrap:wrap; justify-content:center; gap:7px; }
+  button, select { border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; font-size:14px; background:white; cursor:pointer; }
+  button.primary { background:#1d4ed8; color:white; border-color:#1d4ed8; }
+  button.success { background:#15803d; color:white; border-color:#15803d; }
+  button.danger { background:#b91c1c; color:white; border-color:#b91c1c; }
+  button:disabled, select:disabled { opacity:.45; cursor:not-allowed; }
+  #editPanel { display:none; width:100%; max-width:760px; padding:12px; background:#fff; border:1px solid #cbd5e1; border-radius:10px; text-align:left; }
+  #editPanel p { margin:5px 0 10px; font-size:13px; color:#475569; line-height:1.4; }
+  #editPanel .editActions { display:flex; flex-wrap:wrap; gap:7px; margin-top:10px; }
+  #status { text-align:center; padding:10px; font-weight:bold; background:#fff; min-height:40px; }
+  #gpsInfo { background:#e0f2fe; padding:10px; text-align:center; font-weight:bold; font-size:13px; line-height:1.5; }
+  #map { height:65vh; min-height:380px; width:100%; }
+  .handle-marker { width:18px; height:18px; border:3px solid white; border-radius:50%; background:#2563eb; box-shadow:0 1px 5px #334155; cursor:grab; }
+  .handle-marker:active { cursor:grabbing; }
+  @media (max-width:600px) {
+    h2 { font-size:18px; }
+    #controls { padding:9px; }
+    button, select { flex:1 1 145px; min-height:42px; }
+    #editPanel button { flex:1 1 120px; }
+    #map { height:62vh; min-height:360px; }
+  }
+</style>
 </head>
-
 <body>
-
 <h2>EV GeoSpeed - TCE Campus</h2>
 
 <div id="controls">
+  <button onclick="startZone('A')">Draw Zone A - 10 km/h</button>
+  <button onclick="startZone('B')">Draw Zone B - 15 km/h</button>
+  <button onclick="startZone('C')">Draw Zone C - 25 km/h</button>
+  <button class="primary" onclick="finishZone()">Finish New Zone</button>
+  <button onclick="toggleEditPanel()">Edit Existing Zones</button>
 
-    <button onclick="startZone('A')">
-        Draw Zone A - 10 km/h
-    </button>
-
-    <button onclick="startZone('B')">
-        Draw Zone B - 15 km/h
-    </button>
-
-    <button onclick="startZone('C')">
-        Draw Zone C - 25 km/h
-    </button>
-
-    <button onclick="finishZone()">
-        Finish Zone
-    </button>
-
+  <div id="editPanel">
+    <strong>Edit campus zones</strong>
+    <p>Choose a saved zone, then drag its blue boundary points on the map. Press “Save Changes” when the boundary is correct. Your original zones stay unchanged until you save.</p>
+    <select id="zoneSelect" aria-label="Choose zone to edit" onchange="loadZoneForEditing()">
+      <option value="">Choose a zone to edit</option>
+    </select>
+    <div class="editActions">
+      <button class="success" id="saveEditBtn" onclick="saveEditedZone()" disabled>Save Changes</button>
+      <button id="cancelEditBtn" onclick="cancelEditing()" disabled>Cancel Edit</button>
+      <button class="danger" id="deleteZoneBtn" onclick="deleteSelectedZone()" disabled>Delete Selected Zone</button>
+    </div>
+  </div>
 </div>
 
-<div id="status">
-    Select a zone to start drawing.
-</div>
-
-<div id="gpsInfo">
-    GPS: Waiting for location...
-</div>
-
+<div id="status">Select a zone to draw, or choose Edit Existing Zones.</div>
+<div id="gpsInfo">GPS: Waiting for location...</div>
 <div id="map"></div>
 
 <script>
-
-// ==================================
-// 1. MAP INITIALIZATION
-// ==================================
-
 const map = new maplibregl.Map({
-    container: 'map',
-    style: 'https://tiles.openfreemap.org/styles/liberty',
-    center: [78.0798, 9.88162],
-    zoom: 16
+  container: 'map',
+  style: 'https://tiles.openfreemap.org/styles/liberty',
+  center: [78.0798, 9.88162],
+  zoom: 16
 });
-
-// ==================================
-// 2. VARIABLES
-// ==================================
 
 let currentZone = null;
 let points = [];
-let zoneNumber = 0;
-
 const STORAGE_KEY = 'tce_geospeed_zones';
-
-const limits = {
-    A: 10,
-    B: 15,
-    C: 25
-};
-
+const limits = { A: 10, B: 15, C: 25 };
 let savedZones = [];
-
-// ==================================
-// 3. STATUS FUNCTION
-// ==================================
+let editingIndex = null;
+let editCoordinates = [];
+let editMarkers = [];
+let editSourceId = null;
 
 function updateStatus(message) {
-    document.getElementById('status').innerText = message;
+  document.getElementById('status').innerText = message;
 }
-
-// ==================================
-// 4. MAP CONTROLS AND GPS
-// ==================================
 
 const gpsControl = new maplibregl.GeolocateControl({
-
-    positionOptions: {
-        enableHighAccuracy: true
-    },
-
-    trackUserLocation: true,
-    showUserHeading: true,
-    showAccuracyCircle: true
-
+  positionOptions: { enableHighAccuracy: true },
+  trackUserLocation: true,
+  showUserHeading: true,
+  showAccuracyCircle: true
 });
-
 map.addControl(gpsControl, 'top-right');
-
 map.addControl(new maplibregl.NavigationControl());
+new maplibregl.Marker().setLngLat([78.0798, 9.88162])
+  .setPopup(new maplibregl.Popup().setText('Thiagarajar College of Engineering'))
+  .addTo(map);
 
-// ==================================
-// 5. COLLEGE MARKER
-// ==================================
-
-new maplibregl.Marker()
-    .setLngLat([78.0798, 9.88162])
-    .setPopup(
-        new maplibregl.Popup()
-        .setText('Thiagarajar College of Engineering')
-    )
-    .addTo(map);
-
-// ==================================
-// 6. START DRAWING ZONE
-// ==================================
-
-function startZone(name) {
-
-    currentZone = name;
-    points = [];
-
-    updateStatus(
-        'Drawing Zone ' + name +
-        '. Click at least 3 boundary points.'
-    );
-
+function zoneColor(zone) {
+  return zone === 'A' ? '#ff3333' : zone === 'B' ? '#ffcc00' : '#22aa66';
 }
 
-// ==================================
-// 7. MAP CLICK
-// ==================================
-
-map.on('click', function(event) {
-
-    if (currentZone === null) {
-        return;
-    }
-
-    points.push([
-        event.lngLat.lng,
-        event.lngLat.lat
-    ]);
-
-    new maplibregl.Marker({color: 'red'})
-        .setLngLat(event.lngLat)
-        .addTo(map);
-
-    updateStatus(
-        'Zone ' + currentZone +
-        ': ' + points.length +
-        ' points selected.'
-    );
-
-});
-
-// ==================================
-// 8. DISPLAY ZONE
-// ==================================
+function removeZoneLayers(index) {
+  const id = 'saved-zone-' + index;
+  if (map.getLayer(id + '-fill')) map.removeLayer(id + '-fill');
+  if (map.getLayer(id + '-border')) map.removeLayer(id + '-border');
+  if (map.getSource(id)) map.removeSource(id);
+}
 
 function displayZone(feature, index) {
-
-    const id = 'saved-zone-' + index;
-
-    map.addSource(id, {
-        type: 'geojson',
-        data: feature
-    });
-
-    const zone = feature.properties.zone;
-
-    map.addLayer({
-
-        id: id + '-fill',
-        type: 'fill',
-        source: id,
-
-        paint: {
-
-            'fill-color':
-                zone === 'A' ? '#ff3333' :
-                zone === 'B' ? '#ffcc00' :
-                '#22aa66',
-
-            'fill-opacity': 0.35
-
-        }
-
-    });
-
-    map.addLayer({
-
-        id: id + '-border',
-        type: 'line',
-        source: id,
-
-        paint: {
-            'line-color': '#222222',
-            'line-width': 2
-        }
-
-    });
-
+  const id = 'saved-zone-' + index;
+  removeZoneLayers(index);
+  map.addSource(id, { type: 'geojson', data: feature });
+  const zone = feature.properties.zone;
+  map.addLayer({
+    id: id + '-fill', type: 'fill', source: id,
+    paint: { 'fill-color': zoneColor(zone), 'fill-opacity': 0.35 }
+  });
+  map.addLayer({
+    id: id + '-border', type: 'line', source: id,
+    paint: { 'line-color': '#222222', 'line-width': 2 }
+  });
 }
-
-// ==================================
-// 9. SAVE ZONES PERMANENTLY
-// ==================================
 
 function saveZones() {
-
-    try {
-
-        localStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify(savedZones)
-        );
-
-        return true;
-
-    } catch (error) {
-
-        alert('Could not save zones.');
-        return false;
-
-    }
-
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(savedZones));
+    return true;
+  } catch (error) {
+    alert('Could not save zones in this browser.');
+    return false;
+  }
 }
 
-// ==================================
-// 10. LOAD SAVED ZONES
-// ==================================
+function refreshZoneSelect() {
+  const select = document.getElementById('zoneSelect');
+  const previous = select.value;
+  select.innerHTML = '<option value="">Choose a zone to edit</option>';
+  savedZones.forEach((feature, index) => {
+    const zone = feature.properties.zone || '?';
+    const speed = feature.properties.speed ?? '—';
+    const option = document.createElement('option');
+    option.value = String(index);
+    option.textContent = `Zone ${zone} · ${speed} km/h · #${index + 1}`;
+    select.appendChild(option);
+  });
+  if (previous !== '' && savedZones[Number(previous)]) select.value = previous;
+}
 
-map.on('load', function() {
-
-    try {
-
-        const stored = localStorage.getItem(STORAGE_KEY);
-
-        if (stored) {
-
-            savedZones = JSON.parse(stored);
-
-            savedZones.forEach(function(feature, index) {
-
-                displayZone(feature, index);
-
-            });
-
-            zoneNumber = savedZones.length;
-
-            updateStatus(
-                savedZones.length +
-                ' saved zones restored. GPS is ready.'
-            );
-
-        }
-
-    } catch (error) {
-
-        updateStatus('Could not restore saved zones.');
-
+map.on('load', () => {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (Array.isArray(parsed)) {
+        savedZones = parsed;
+        savedZones.forEach((feature, index) => displayZone(feature, index));
+        updateStatus(savedZones.length + ' saved zones restored. GPS is ready.');
+      }
     }
-
+    refreshZoneSelect();
+  } catch (error) {
+    updateStatus('Could not restore saved zones. Check saved zone data.');
+  }
 });
 
-// ==================================
-// 11. FINISH AND SAVE ZONE
-// ==================================
+function startZone(name) {
+  if (editingIndex !== null) {
+    updateStatus('Save or cancel the current edit before drawing a new zone.');
+    return;
+  }
+  currentZone = name;
+  points = [];
+  updateStatus('Drawing Zone ' + name + '. Tap at least 3 boundary points, then Finish New Zone.');
+}
+
+map.on('click', event => {
+  if (editingIndex !== null) return;
+  if (currentZone === null) return;
+  points.push([event.lngLat.lng, event.lngLat.lat]);
+  new maplibregl.Marker({ color: '#dc2626' }).setLngLat(event.lngLat).addTo(map);
+  updateStatus('Zone ' + currentZone + ': ' + points.length + ' boundary points selected.');
+});
 
 function finishZone() {
-
-    if (currentZone === null || points.length < 3) {
-
-        alert('Select a zone and click at least 3 points.');
-        return;
-
-    }
-
-    const boundary = [...points, points[0]];
-
-    const feature = {
-
-        type: 'Feature',
-
-        properties: {
-
-            zone: currentZone,
-            speed: limits[currentZone]
-
-        },
-
-        geometry: {
-
-            type: 'Polygon',
-            coordinates: [boundary]
-
-        }
-
-    };
-
-    savedZones.push(feature);
-
-    if (!saveZones()) {
-
-        savedZones.pop();
-        return;
-
-    }
-
-    displayZone(feature, zoneNumber);
-
-    zoneNumber++;
-
-    updateStatus(
-
-        'Zone ' + currentZone +
-        ' saved permanently. Demo limit: ' +
-        limits[currentZone] + ' km/h'
-
-    );
-
-    currentZone = null;
-    points = [];
-
+  if (currentZone === null || points.length < 3) {
+    alert('Choose a zone and tap at least 3 boundary points.');
+    return;
+  }
+  const boundary = [...points, points[0]];
+  const feature = {
+    type: 'Feature',
+    properties: { zone: currentZone, speed: limits[currentZone] },
+    geometry: { type: 'Polygon', coordinates: [boundary] }
+  };
+  savedZones.push(feature);
+  if (!saveZones()) { savedZones.pop(); return; }
+  displayZone(feature, savedZones.length - 1);
+  refreshZoneSelect();
+  updateStatus('Zone ' + currentZone + ' saved. Demo limit: ' + limits[currentZone] + ' km/h.');
+  currentZone = null;
+  points = [];
 }
 
-// ==================================
-// 12. CHECK GPS INSIDE POLYGON
-// ==================================
+function toggleEditPanel() {
+  const panel = document.getElementById('editPanel');
+  const open = panel.style.display === 'block';
+  panel.style.display = open ? 'none' : 'block';
+  if (!open) {
+    refreshZoneSelect();
+    updateStatus('Choose a saved zone. Drag its blue points to adjust the boundary.');
+  } else {
+    cancelEditing();
+  }
+}
+
+function clearEditMarkers() {
+  editMarkers.forEach(marker => marker.remove());
+  editMarkers = [];
+}
+
+function cancelEditing() {
+  clearEditMarkers();
+  if (editingIndex !== null && savedZones[editingIndex]) {
+    displayZone(savedZones[editingIndex], editingIndex);
+  }
+  editingIndex = null;
+  editCoordinates = [];
+  editSourceId = null;
+  document.getElementById('saveEditBtn').disabled = true;
+  document.getElementById('cancelEditBtn').disabled = true;
+  document.getElementById('deleteZoneBtn').disabled = true;
+  updateStatus('Edit cancelled. Saved zone boundaries are unchanged.');
+}
+
+function loadZoneForEditing() {
+  clearEditMarkers();
+  const value = document.getElementById('zoneSelect').value;
+  if (value === '' || !savedZones[Number(value)]) {
+    editingIndex = null;
+    document.getElementById('saveEditBtn').disabled = true;
+    document.getElementById('cancelEditBtn').disabled = true;
+    document.getElementById('deleteZoneBtn').disabled = true;
+    return;
+  }
+
+  editingIndex = Number(value);
+  const feature = savedZones[editingIndex];
+  editCoordinates = feature.geometry.coordinates[0].slice(0, -1).map(p => [...p]);
+  editSourceId = 'saved-zone-' + editingIndex;
+  const source = map.getSource(editSourceId);
+
+  function updatePreview() {
+    const closedRing = [...editCoordinates.map(p => [...p]), [...editCoordinates[0]]];
+    const preview = JSON.parse(JSON.stringify(feature));
+    preview.geometry.coordinates = [closedRing];
+    if (source) source.setData(preview);
+  }
+
+  editCoordinates.forEach((coordinate, vertexIndex) => {
+    const element = document.createElement('div');
+    element.className = 'handle-marker';
+    element.title = 'Drag to move boundary point';
+    const marker = new maplibregl.Marker({ element, draggable: true })
+      .setLngLat(coordinate)
+      .addTo(map);
+    marker.on('drag', () => {
+      const lngLat = marker.getLngLat();
+      editCoordinates[vertexIndex] = [lngLat.lng, lngLat.lat];
+      updatePreview();
+    });
+    editMarkers.push(marker);
+  });
+
+  document.getElementById('saveEditBtn').disabled = false;
+  document.getElementById('cancelEditBtn').disabled = false;
+  document.getElementById('deleteZoneBtn').disabled = false;
+  const bounds = new maplibregl.LngLatBounds();
+  editCoordinates.forEach(p => bounds.extend(p));
+  map.fitBounds(bounds, { padding: 70, maxZoom: 18 });
+  updateStatus('Editing Zone ' + feature.properties.zone + ': drag the blue boundary points.');
+}
+
+function saveEditedZone() {
+  if (editingIndex === null || editCoordinates.length < 3) return;
+  const feature = savedZones[editingIndex];
+  const closedRing = [...editCoordinates.map(p => [...p]), [...editCoordinates[0]]];
+  const updated = JSON.parse(JSON.stringify(feature));
+  updated.geometry.coordinates = [closedRing];
+  savedZones[editingIndex] = updated;
+  if (!saveZones()) {
+    savedZones[editingIndex] = feature;
+    return;
+  }
+  const index = editingIndex;
+  clearEditMarkers();
+  editingIndex = null;
+  editCoordinates = [];
+  editSourceId = null;
+  displayZone(savedZones[index], index);
+  refreshZoneSelect();
+  document.getElementById('zoneSelect').value = String(index);
+  document.getElementById('saveEditBtn').disabled = true;
+  document.getElementById('cancelEditBtn').disabled = true;
+  document.getElementById('deleteZoneBtn').disabled = true;
+  updateStatus('Zone boundary updated and saved on this device.');
+}
+
+function deleteSelectedZone() {
+  if (editingIndex === null) return;
+  const zoneName = savedZones[editingIndex].properties.zone;
+  if (!confirm('Delete Zone ' + zoneName + '? This cannot be undone on this device.')) return;
+  const removedIndex = editingIndex;
+  const oldCount = savedZones.length;
+  clearEditMarkers();
+  editingIndex = null;
+  editCoordinates = [];
+  // Remove every old layer/source before rebuilding the shifted indexes.
+  for (let i = 0; i < oldCount; i++) removeZoneLayers(i);
+  savedZones.splice(removedIndex, 1);
+  savedZones.forEach((feature, index) => displayZone(feature, index));
+  saveZones();
+  refreshZoneSelect();
+  document.getElementById('saveEditBtn').disabled = true;
+  document.getElementById('cancelEditBtn').disabled = true;
+  document.getElementById('deleteZoneBtn').disabled = true;
+  updateStatus('Zone ' + zoneName + ' deleted from this device.');
+}
 
 function isInsidePolygon(point, ring) {
-
-    const x = point[0];
-    const y = point[1];
-
-    let inside = false;
-
-    for (
-
-        let i = 0, j = ring.length - 1;
-        i < ring.length;
-        j = i++
-
-    ) {
-
-        const xi = ring[i][0];
-        const yi = ring[i][1];
-
-        const xj = ring[j][0];
-        const yj = ring[j][1];
-
-        const intersects =
-
-            ((yi > y) !== (yj > y)) &&
-
-            (x < (xj - xi) * (y - yi) /
-            (yj - yi) + xi);
-
-        if (intersects) {
-            inside = !inside;
-        }
-
-    }
-
-    return inside;
-
+  const x = point[0], y = point[1];
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1];
+    const xj = ring[j][0], yj = ring[j][1];
+    const intersects = ((yi > y) !== (yj > y)) &&
+      (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+    if (intersects) inside = !inside;
+  }
+  return inside;
 }
 
-// ==================================
-// 13. LIVE GPS DETECTION
-// ==================================
-
-gpsControl.on('geolocate', function(event) {
-
-    const longitude = event.coords.longitude;
-    const latitude = event.coords.latitude;
-
-    const accuracy = event.coords.accuracy;
-
-    const currentPoint = [longitude, latitude];
-
-    let detectedZone = null;
-
-    for (const feature of savedZones) {
-
-        const ring = feature.geometry.coordinates[0];
-
-        if (isInsidePolygon(currentPoint, ring)) {
-
-            detectedZone = feature;
-            break;
-
-        }
-
-    }
-
-    document.getElementById('gpsInfo').innerHTML =
-
-        'Latitude: ' + latitude.toFixed(6) +
-
-        '<br>Longitude: ' + longitude.toFixed(6) +
-
-        '<br>GPS Accuracy: ±' +
-        accuracy.toFixed(1) + ' metres';
-
-    if (detectedZone) {
-
-        updateStatus(
-
-            'INSIDE ZONE ' +
-            detectedZone.properties.zone +
-
-            ' | Demo speed limit: ' +
-            detectedZone.properties.speed + ' km/h'
-
-        );
-
-    } else {
-
-        updateStatus(
-            'GPS ACTIVE | OUTSIDE ALL SAVED ZONES'
-        );
-
-    }
-
+gpsControl.on('geolocate', event => {
+  const longitude = event.coords.longitude;
+  const latitude = event.coords.latitude;
+  const accuracy = event.coords.accuracy;
+  const currentPoint = [longitude, latitude];
+  let detectedZone = null;
+  for (const feature of savedZones) {
+    const ring = feature.geometry.coordinates[0];
+    if (isInsidePolygon(currentPoint, ring)) { detectedZone = feature; break; }
+  }
+  document.getElementById('gpsInfo').innerHTML =
+    'Latitude: ' + latitude.toFixed(6) +
+    '<br>Longitude: ' + longitude.toFixed(6) +
+    '<br>GPS Accuracy: ±' + accuracy.toFixed(1) + ' metres';
+  if (detectedZone) {
+    updateStatus('INSIDE ZONE ' + detectedZone.properties.zone +
+      ' | Demo speed limit: ' + detectedZone.properties.speed + ' km/h');
+  } else {
+    updateStatus('GPS ACTIVE | OUTSIDE ALL SAVED ZONES');
+  }
 });
 
-// ==================================
-// 14. GPS ERROR
-// ==================================
-
-gpsControl.on('error', function(event) {
-
-    updateStatus(
-        'GPS ERROR: Check browser location permission.'
-    );
-
-    document.getElementById('gpsInfo').innerText =
-        'GPS location unavailable.';
-
+gpsControl.on('error', () => {
+  updateStatus('GPS ERROR: Check browser location permission.');
+  document.getElementById('gpsInfo').innerText = 'GPS location unavailable.';
 });
-
 </script>
-
 </body>
 </html>

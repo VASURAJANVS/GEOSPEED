@@ -1,369 +1,385 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EV GeoSpeed - TCE Campus</title>
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
-<script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
-<style>
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: Arial, sans-serif; color: #172033; }
-  h2 { background:#172554; color:white; text-align:center; padding:13px 10px; margin:0; font-size:20px; }
-  #controls { padding:12px; background:#f1f5f9; display:flex; flex-wrap:wrap; justify-content:center; gap:7px; }
-  button, select { border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; font-size:14px; background:white; cursor:pointer; }
-  button.primary { background:#1d4ed8; color:white; border-color:#1d4ed8; }
-  button.success { background:#15803d; color:white; border-color:#15803d; }
-  button.danger { background:#b91c1c; color:white; border-color:#b91c1c; }
-  button:disabled, select:disabled { opacity:.45; cursor:not-allowed; }
-  #editPanel { display:none; width:100%; max-width:760px; padding:12px; background:#fff; border:1px solid #cbd5e1; border-radius:10px; text-align:left; }
-  #editPanel p { margin:5px 0 10px; font-size:13px; color:#475569; line-height:1.4; }
-  #editPanel .editActions { display:flex; flex-wrap:wrap; gap:7px; margin-top:10px; }
-  #status { text-align:center; padding:10px; font-weight:bold; background:#fff; min-height:40px; }
-  #gpsInfo { background:#e0f2fe; padding:10px; text-align:center; font-weight:bold; font-size:13px; line-height:1.5; }
-  #map { height:65vh; min-height:380px; width:100%; }
-  .handle-marker { width:18px; height:18px; border:3px solid white; border-radius:50%; background:#2563eb; box-shadow:0 1px 5px #334155; cursor:grab; }
-  .handle-marker:active { cursor:grabbing; }
-  @media (max-width:600px) {
-    h2 { font-size:18px; }
-    #controls { padding:9px; }
-    button, select { flex:1 1 145px; min-height:42px; }
-    #editPanel button { flex:1 1 120px; }
-    #map { height:62vh; min-height:360px; }
-  }
-</style>
+    <meta charset="UTF-8">
+    <title>EV GeoSpeed - TCE</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
+    <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: Arial, sans-serif; color: #172033; }
+        h2 {
+            background: #172554; color: white; text-align: center;
+            padding: 14px 10px; margin: 0; font-size: 21px;
+        }
+        #controls {
+            padding: 10px; text-align: center; background: #eeeeee;
+        }
+        button {
+            padding: 10px 12px; margin: 4px; cursor: pointer;
+            border: 0; border-radius: 6px; background: #dbeafe;
+            color: #172554; font-weight: bold;
+        }
+        button:active { transform: scale(.98); }
+        #status {
+            text-align: center; padding: 10px; font-weight: bold;
+            background: #f8fafc; min-height: 40px;
+        }
+        #gpsInfo {
+            background: #e0f2fe; padding: 12px; text-align: center;
+            line-height: 1.65; font-size: 15px;
+        }
+        #speedPanel {
+            padding: 14px 10px; text-align: center;
+            background: #f1f5f9; border-top: 1px solid #cbd5e1;
+            border-bottom: 1px solid #cbd5e1;
+        }
+        #speedValue { font-size: 34px; font-weight: 800; }
+        #zoneValue { font-size: 18px; font-weight: bold; margin-top: 5px; }
+        #comparison { font-size: 16px; margin-top: 7px; font-weight: bold; }
+        #map { height: 58vh; min-height: 360px; width: 100%; }
+        .safe { color: #166534; }
+        .warning { color: #b91c1c; }
+        .muted { color: #475569; }
+        @media (max-width: 600px) {
+            h2 { font-size: 18px; }
+            #map { height: 52vh; min-height: 320px; }
+            button { padding: 9px; font-size: 12px; }
+        }
+    </style>
 </head>
+
 <body>
 <h2>EV GeoSpeed - TCE Campus</h2>
 
 <div id="controls">
-  <button onclick="startZone('A')">Draw Zone A - 10 km/h</button>
-  <button onclick="startZone('B')">Draw Zone B - 15 km/h</button>
-  <button onclick="startZone('C')">Draw Zone C - 25 km/h</button>
-  <button class="primary" onclick="finishZone()">Finish New Zone</button>
-  <button onclick="toggleEditPanel()">Edit Existing Zones</button>
-
-  <div id="editPanel">
-    <strong>Edit campus zones</strong>
-    <p>Choose a saved zone, then drag its blue boundary points on the map. Press “Save Changes” when the boundary is correct. Your original zones stay unchanged until you save.</p>
-    <select id="zoneSelect" aria-label="Choose zone to edit" onchange="loadZoneForEditing()">
-      <option value="">Choose a zone to edit</option>
-    </select>
-    <div class="editActions">
-      <button class="success" id="saveEditBtn" onclick="saveEditedZone()" disabled>Save Changes</button>
-      <button id="cancelEditBtn" onclick="cancelEditing()" disabled>Cancel Edit</button>
-      <button class="danger" id="deleteZoneBtn" onclick="deleteSelectedZone()" disabled>Delete Selected Zone</button>
-    </div>
-  </div>
+    <button onclick="startZone('A')">Draw Zone A - 10 km/h</button>
+    <button onclick="startZone('B')">Draw Zone B - 15 km/h</button>
+    <button onclick="startZone('C')">Draw Zone C - 25 km/h</button>
+    <button onclick="finishZone()">Finish Zone</button>
 </div>
 
-<div id="status">Select a zone to draw, or choose Edit Existing Zones.</div>
-<div id="gpsInfo">GPS: Waiting for location...</div>
+<div id="status">Loading map and saved zones...</div>
+
+<div id="speedPanel">
+    <div class="muted">PHONE GPS SPEED</div>
+    <div id="speedValue">-- km/h</div>
+    <div id="zoneValue">Zone: Waiting for GPS</div>
+    <div id="comparison" class="muted">Allow location access to begin.</div>
+</div>
+
+<div id="gpsInfo">
+    GPS: Waiting for location...
+</div>
+
 <div id="map"></div>
 
 <script>
+// 1. MAP
 const map = new maplibregl.Map({
-  container: 'map',
-  style: 'https://tiles.openfreemap.org/styles/liberty',
-  center: [78.0798, 9.88162],
-  zoom: 16
+    container: 'map',
+    style: 'https://tiles.openfreemap.org/styles/liberty',
+    center: [78.0798, 9.88162],
+    zoom: 16
 });
 
+// 2. PROJECT DATA
 let currentZone = null;
 let points = [];
+let zoneNumber = 0;
+let savedZones = [];
+
 const STORAGE_KEY = 'tce_geospeed_zones';
 const limits = { A: 10, B: 15, C: 25 };
-let savedZones = [];
-let editingIndex = null;
-let editCoordinates = [];
-let editMarkers = [];
-let editSourceId = null;
+
+// GPS speed estimation state
+let previousFix = null;
+let recentSpeeds = [];
+let lastDetectedZone = null;
 
 function updateStatus(message) {
-  document.getElementById('status').innerText = message;
+    document.getElementById('status').innerText = message;
 }
 
+function setSpeedDisplay(speed, zone, accuracy, sourceLabel) {
+    const speedElement = document.getElementById('speedValue');
+    const zoneElement = document.getElementById('zoneValue');
+    const comparisonElement = document.getElementById('comparison');
+
+    if (speed === null || !Number.isFinite(speed)) {
+        speedElement.innerText = '-- km/h';
+        zoneElement.innerText = zone ? 'Zone ' + zone.properties.zone : 'Zone: Not detected';
+        comparisonElement.className = 'muted';
+        comparisonElement.innerText = 'Waiting for a reliable GPS speed reading.';
+        return;
+    }
+
+    const roundedSpeed = Math.max(0, speed);
+    speedElement.innerText = roundedSpeed.toFixed(1) + ' km/h';
+
+    if (!zone) {
+        zoneElement.innerText = 'Outside all saved zones';
+        comparisonElement.className = 'muted';
+        comparisonElement.innerText = 'No zone limit is active at this location.';
+        return;
+    }
+
+    const zoneName = zone.properties.zone;
+    const limit = Number(zone.properties.speed) || limits[zoneName];
+    zoneElement.innerText = 'Inside Zone ' + zoneName + ' | Demo limit: ' + limit + ' km/h';
+
+    if (roundedSpeed > limit) {
+        comparisonElement.className = 'warning';
+        comparisonElement.innerText = 'SPEED ABOVE DEMO LIMIT — reduce speed safely';
+    } else {
+        comparisonElement.className = 'safe';
+        comparisonElement.innerText = 'Within demo zone limit';
+    }
+}
+
+// 3. MAP CONTROLS
 const gpsControl = new maplibregl.GeolocateControl({
-  positionOptions: { enableHighAccuracy: true },
-  trackUserLocation: true,
-  showUserHeading: true,
-  showAccuracyCircle: true
+    positionOptions: { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 },
+    trackUserLocation: true,
+    showUserHeading: true,
+    showAccuracyCircle: true
 });
 map.addControl(gpsControl, 'top-right');
-map.addControl(new maplibregl.NavigationControl());
-new maplibregl.Marker().setLngLat([78.0798, 9.88162])
-  .setPopup(new maplibregl.Popup().setText('Thiagarajar College of Engineering'))
-  .addTo(map);
+map.addControl(new maplibregl.NavigationControl(), 'top-left');
 
-function zoneColor(zone) {
-  return zone === 'A' ? '#ff3333' : zone === 'B' ? '#ffcc00' : '#22aa66';
+new maplibregl.Marker()
+    .setLngLat([78.0798, 9.88162])
+    .setPopup(new maplibregl.Popup().setText('Thiagarajar College of Engineering'))
+    .addTo(map);
+
+// 4. DRAW ZONES
+function startZone(name) {
+    currentZone = name;
+    points = [];
+    updateStatus('Drawing Zone ' + name + '. Click at least 3 boundary points, then press Finish Zone.');
 }
 
-function removeZoneLayers(index) {
-  const id = 'saved-zone-' + index;
-  if (map.getLayer(id + '-fill')) map.removeLayer(id + '-fill');
-  if (map.getLayer(id + '-border')) map.removeLayer(id + '-border');
-  if (map.getSource(id)) map.removeSource(id);
-}
+map.on('click', function(event) {
+    if (currentZone === null) return;
 
+    points.push([event.lngLat.lng, event.lngLat.lat]);
+    new maplibregl.Marker({ color: 'red' })
+        .setLngLat(event.lngLat)
+        .addTo(map);
+
+    updateStatus('Zone ' + currentZone + ': ' + points.length + ' boundary points selected.');
+});
+
+// 5. DISPLAY AND SAVE ZONES
 function displayZone(feature, index) {
-  const id = 'saved-zone-' + index;
-  removeZoneLayers(index);
-  map.addSource(id, { type: 'geojson', data: feature });
-  const zone = feature.properties.zone;
-  map.addLayer({
-    id: id + '-fill', type: 'fill', source: id,
-    paint: { 'fill-color': zoneColor(zone), 'fill-opacity': 0.35 }
-  });
-  map.addLayer({
-    id: id + '-border', type: 'line', source: id,
-    paint: { 'line-color': '#222222', 'line-width': 2 }
-  });
+    const id = 'saved-zone-' + index;
+
+    if (map.getLayer(id + '-fill')) map.removeLayer(id + '-fill');
+    if (map.getLayer(id + '-border')) map.removeLayer(id + '-border');
+    if (map.getSource(id)) map.removeSource(id);
+
+    map.addSource(id, { type: 'geojson', data: feature });
+    const zone = feature.properties.zone;
+
+    map.addLayer({
+        id: id + '-fill',
+        type: 'fill',
+        source: id,
+        paint: {
+            'fill-color': zone === 'A' ? '#ff3333' : zone === 'B' ? '#ffcc00' : '#22aa66',
+            'fill-opacity': 0.35
+        }
+    });
+
+    map.addLayer({
+        id: id + '-border',
+        type: 'line',
+        source: id,
+        paint: { 'line-color': '#222222', 'line-width': 2 }
+    });
 }
 
 function saveZones() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(savedZones));
-    return true;
-  } catch (error) {
-    alert('Could not save zones in this browser.');
-    return false;
-  }
-}
-
-function refreshZoneSelect() {
-  const select = document.getElementById('zoneSelect');
-  const previous = select.value;
-  select.innerHTML = '<option value="">Choose a zone to edit</option>';
-  savedZones.forEach((feature, index) => {
-    const zone = feature.properties.zone || '?';
-    const speed = feature.properties.speed ?? '—';
-    const option = document.createElement('option');
-    option.value = String(index);
-    option.textContent = `Zone ${zone} · ${speed} km/h · #${index + 1}`;
-    select.appendChild(option);
-  });
-  if (previous !== '' && savedZones[Number(previous)]) select.value = previous;
-}
-
-map.on('load', () => {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed)) {
-        savedZones = parsed;
-        savedZones.forEach((feature, index) => displayZone(feature, index));
-        updateStatus(savedZones.length + ' saved zones restored. GPS is ready.');
-      }
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(savedZones));
+        return true;
+    } catch (error) {
+        alert('Could not save zones in this browser.');
+        return false;
     }
-    refreshZoneSelect();
-  } catch (error) {
-    updateStatus('Could not restore saved zones. Check saved zone data.');
-  }
-});
-
-function startZone(name) {
-  if (editingIndex !== null) {
-    updateStatus('Save or cancel the current edit before drawing a new zone.');
-    return;
-  }
-  currentZone = name;
-  points = [];
-  updateStatus('Drawing Zone ' + name + '. Tap at least 3 boundary points, then Finish New Zone.');
 }
 
-map.on('click', event => {
-  if (editingIndex !== null) return;
-  if (currentZone === null) return;
-  points.push([event.lngLat.lng, event.lngLat.lat]);
-  new maplibregl.Marker({ color: '#dc2626' }).setLngLat(event.lngLat).addTo(map);
-  updateStatus('Zone ' + currentZone + ': ' + points.length + ' boundary points selected.');
+map.on('load', function() {
+    try {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        if (stored) {
+            savedZones = JSON.parse(stored);
+            savedZones.forEach(function(feature, index) {
+                displayZone(feature, index);
+            });
+            zoneNumber = savedZones.length;
+            updateStatus(savedZones.length + ' saved zones restored. Press the GPS target button to start GPS.');
+        } else {
+            updateStatus('Map ready. Draw your zones or press the GPS target button.');
+        }
+    } catch (error) {
+        updateStatus('Could not restore saved zones. Check saved zone data.');
+    }
 });
 
 function finishZone() {
-  if (currentZone === null || points.length < 3) {
-    alert('Choose a zone and tap at least 3 boundary points.');
-    return;
-  }
-  const boundary = [...points, points[0]];
-  const feature = {
-    type: 'Feature',
-    properties: { zone: currentZone, speed: limits[currentZone] },
-    geometry: { type: 'Polygon', coordinates: [boundary] }
-  };
-  savedZones.push(feature);
-  if (!saveZones()) { savedZones.pop(); return; }
-  displayZone(feature, savedZones.length - 1);
-  refreshZoneSelect();
-  updateStatus('Zone ' + currentZone + ' saved. Demo limit: ' + limits[currentZone] + ' km/h.');
-  currentZone = null;
-  points = [];
+    if (currentZone === null || points.length < 3) {
+        alert('Select a zone and click at least 3 boundary points.');
+        return;
+    }
+
+    const boundary = [...points, points[0]];
+    const feature = {
+        type: 'Feature',
+        properties: { zone: currentZone, speed: limits[currentZone] },
+        geometry: { type: 'Polygon', coordinates: [boundary] }
+    };
+
+    savedZones.push(feature);
+    if (!saveZones()) {
+        savedZones.pop();
+        return;
+    }
+
+    displayZone(feature, zoneNumber);
+    zoneNumber++;
+
+    updateStatus('Zone ' + currentZone + ' saved. Demo limit: ' + limits[currentZone] + ' km/h.');
+    currentZone = null;
+    points = [];
 }
 
-function toggleEditPanel() {
-  const panel = document.getElementById('editPanel');
-  const open = panel.style.display === 'block';
-  panel.style.display = open ? 'none' : 'block';
-  if (!open) {
-    refreshZoneSelect();
-    updateStatus('Choose a saved zone. Drag its blue points to adjust the boundary.');
-  } else {
-    cancelEditing();
-  }
-}
-
-function clearEditMarkers() {
-  editMarkers.forEach(marker => marker.remove());
-  editMarkers = [];
-}
-
-function cancelEditing() {
-  clearEditMarkers();
-  if (editingIndex !== null && savedZones[editingIndex]) {
-    displayZone(savedZones[editingIndex], editingIndex);
-  }
-  editingIndex = null;
-  editCoordinates = [];
-  editSourceId = null;
-  document.getElementById('saveEditBtn').disabled = true;
-  document.getElementById('cancelEditBtn').disabled = true;
-  document.getElementById('deleteZoneBtn').disabled = true;
-  updateStatus('Edit cancelled. Saved zone boundaries are unchanged.');
-}
-
-function loadZoneForEditing() {
-  clearEditMarkers();
-  const value = document.getElementById('zoneSelect').value;
-  if (value === '' || !savedZones[Number(value)]) {
-    editingIndex = null;
-    document.getElementById('saveEditBtn').disabled = true;
-    document.getElementById('cancelEditBtn').disabled = true;
-    document.getElementById('deleteZoneBtn').disabled = true;
-    return;
-  }
-
-  editingIndex = Number(value);
-  const feature = savedZones[editingIndex];
-  editCoordinates = feature.geometry.coordinates[0].slice(0, -1).map(p => [...p]);
-  editSourceId = 'saved-zone-' + editingIndex;
-  const source = map.getSource(editSourceId);
-
-  function updatePreview() {
-    const closedRing = [...editCoordinates.map(p => [...p]), [...editCoordinates[0]]];
-    const preview = JSON.parse(JSON.stringify(feature));
-    preview.geometry.coordinates = [closedRing];
-    if (source) source.setData(preview);
-  }
-
-  editCoordinates.forEach((coordinate, vertexIndex) => {
-    const element = document.createElement('div');
-    element.className = 'handle-marker';
-    element.title = 'Drag to move boundary point';
-    const marker = new maplibregl.Marker({ element, draggable: true })
-      .setLngLat(coordinate)
-      .addTo(map);
-    marker.on('drag', () => {
-      const lngLat = marker.getLngLat();
-      editCoordinates[vertexIndex] = [lngLat.lng, lngLat.lat];
-      updatePreview();
-    });
-    editMarkers.push(marker);
-  });
-
-  document.getElementById('saveEditBtn').disabled = false;
-  document.getElementById('cancelEditBtn').disabled = false;
-  document.getElementById('deleteZoneBtn').disabled = false;
-  const bounds = new maplibregl.LngLatBounds();
-  editCoordinates.forEach(p => bounds.extend(p));
-  map.fitBounds(bounds, { padding: 70, maxZoom: 18 });
-  updateStatus('Editing Zone ' + feature.properties.zone + ': drag the blue boundary points.');
-}
-
-function saveEditedZone() {
-  if (editingIndex === null || editCoordinates.length < 3) return;
-  const feature = savedZones[editingIndex];
-  const closedRing = [...editCoordinates.map(p => [...p]), [...editCoordinates[0]]];
-  const updated = JSON.parse(JSON.stringify(feature));
-  updated.geometry.coordinates = [closedRing];
-  savedZones[editingIndex] = updated;
-  if (!saveZones()) {
-    savedZones[editingIndex] = feature;
-    return;
-  }
-  const index = editingIndex;
-  clearEditMarkers();
-  editingIndex = null;
-  editCoordinates = [];
-  editSourceId = null;
-  displayZone(savedZones[index], index);
-  refreshZoneSelect();
-  document.getElementById('zoneSelect').value = String(index);
-  document.getElementById('saveEditBtn').disabled = true;
-  document.getElementById('cancelEditBtn').disabled = true;
-  document.getElementById('deleteZoneBtn').disabled = true;
-  updateStatus('Zone boundary updated and saved on this device.');
-}
-
-function deleteSelectedZone() {
-  if (editingIndex === null) return;
-  const zoneName = savedZones[editingIndex].properties.zone;
-  if (!confirm('Delete Zone ' + zoneName + '? This cannot be undone on this device.')) return;
-  const removedIndex = editingIndex;
-  const oldCount = savedZones.length;
-  clearEditMarkers();
-  editingIndex = null;
-  editCoordinates = [];
-  // Remove every old layer/source before rebuilding the shifted indexes.
-  for (let i = 0; i < oldCount; i++) removeZoneLayers(i);
-  savedZones.splice(removedIndex, 1);
-  savedZones.forEach((feature, index) => displayZone(feature, index));
-  saveZones();
-  refreshZoneSelect();
-  document.getElementById('saveEditBtn').disabled = true;
-  document.getElementById('cancelEditBtn').disabled = true;
-  document.getElementById('deleteZoneBtn').disabled = true;
-  updateStatus('Zone ' + zoneName + ' deleted from this device.');
-}
-
+// 6. POINT-IN-POLYGON CHECK
 function isInsidePolygon(point, ring) {
-  const x = point[0], y = point[1];
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0], yi = ring[i][1];
-    const xj = ring[j][0], yj = ring[j][1];
-    const intersects = ((yi > y) !== (yj > y)) &&
-      (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
-    if (intersects) inside = !inside;
-  }
-  return inside;
+    const x = point[0];
+    const y = point[1];
+    let inside = false;
+
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const xi = ring[i][0], yi = ring[i][1];
+        const xj = ring[j][0], yj = ring[j][1];
+
+        const intersects = ((yi > y) !== (yj > y)) &&
+            (x < (xj - xi) * (y - yi) / ((yj - yi) || 0.000000001) + xi);
+
+        if (intersects) inside = !inside;
+    }
+    return inside;
 }
 
-gpsControl.on('geolocate', event => {
-  const longitude = event.coords.longitude;
-  const latitude = event.coords.latitude;
-  const accuracy = event.coords.accuracy;
-  const currentPoint = [longitude, latitude];
-  let detectedZone = null;
-  for (const feature of savedZones) {
-    const ring = feature.geometry.coordinates[0];
-    if (isInsidePolygon(currentPoint, ring)) { detectedZone = feature; break; }
-  }
-  document.getElementById('gpsInfo').innerHTML =
-    'Latitude: ' + latitude.toFixed(6) +
-    '<br>Longitude: ' + longitude.toFixed(6) +
-    '<br>GPS Accuracy: ±' + accuracy.toFixed(1) + ' metres';
-  if (detectedZone) {
-    updateStatus('INSIDE ZONE ' + detectedZone.properties.zone +
-      ' | Demo speed limit: ' + detectedZone.properties.speed + ' km/h');
-  } else {
-    updateStatus('GPS ACTIVE | OUTSIDE ALL SAVED ZONES');
-  }
+function findZone(longitude, latitude) {
+    const currentPoint = [longitude, latitude];
+    for (const feature of savedZones) {
+        const ring = feature.geometry.coordinates[0];
+        if (isInsidePolygon(currentPoint, ring)) return feature;
+    }
+    return null;
+}
+
+// 7. GPS SPEED
+function distanceMetres(a, b) {
+    const earthRadius = 6371000;
+    const toRad = value => value * Math.PI / 180;
+    const dLat = toRad(b.latitude - a.latitude);
+    const dLon = toRad(b.longitude - a.longitude);
+    const lat1 = toRad(a.latitude);
+    const lat2 = toRad(b.latitude);
+
+    const h = Math.sin(dLat / 2) ** 2 +
+        Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+
+    return 2 * earthRadius * Math.asin(Math.sqrt(h));
+}
+
+function smoothSpeed(speed) {
+    // Keep a short rolling average to reduce small GPS fluctuations.
+    recentSpeeds.push(speed);
+    if (recentSpeeds.length > 4) recentSpeeds.shift();
+    return recentSpeeds.reduce((sum, value) => sum + value, 0) / recentSpeeds.length;
+}
+
+gpsControl.on('geolocate', function(event) {
+    const coords = event.coords;
+    const longitude = coords.longitude;
+    const latitude = coords.latitude;
+    const accuracy = coords.accuracy;
+    const timestamp = event.timestamp || Date.now();
+
+    const zone = findZone(longitude, latitude);
+
+    // Poor-accuracy fixes can make the speed estimate jump. Do not use them.
+    if (Number.isFinite(accuracy) && accuracy > 30) {
+        previousFix = null;
+        recentSpeeds = [];
+        document.getElementById('gpsInfo').innerHTML =
+            'Latitude: ' + latitude.toFixed(6) +
+            '<br>Longitude: ' + longitude.toFixed(6) +
+            '<br>GPS accuracy: ±' + accuracy.toFixed(1) + ' m (weak signal)' +
+            '<br>Speed: waiting for a better GPS fix';
+        setSpeedDisplay(null, zone, accuracy, 'GPS');
+        return;
+    }
+
+    let speedKmh = null;
+    let speedSource = 'GPS speed';
+
+    // Prefer the speed supplied by the phone's GPS hardware/browser (m/s).
+    if (coords.speed !== null && coords.speed !== undefined &&
+        Number.isFinite(coords.speed) && coords.speed >= 0) {
+        speedKmh = coords.speed * 3.6;
+    } else if (previousFix) {
+        // Fallback: estimate from distance between consecutive GPS fixes.
+        const elapsedSeconds = (timestamp - previousFix.timestamp) / 1000;
+        if (elapsedSeconds >= 0.8 && elapsedSeconds <= 10) {
+            const distance = distanceMetres(previousFix, { latitude, longitude });
+            const rawEstimate = (distance / elapsedSeconds) * 3.6;
+
+            // Ignore implausible jumps caused by GPS drift.
+            if (rawEstimate <= 120) {
+                speedKmh = rawEstimate;
+                speedSource = 'Estimated from GPS positions';
+            }
+        }
+    }
+
+    previousFix = { latitude, longitude, timestamp };
+
+    if (speedKmh !== null) {
+        speedKmh = smoothSpeed(speedKmh);
+    }
+
+    document.getElementById('gpsInfo').innerHTML =
+        'Latitude: ' + latitude.toFixed(6) +
+        '<br>Longitude: ' + longitude.toFixed(6) +
+        '<br>GPS accuracy: ±' + accuracy.toFixed(1) + ' m' +
+        '<br>Speed source: ' + (speedKmh === null ? 'Waiting for next GPS fix' : speedSource);
+
+    setSpeedDisplay(speedKmh, zone, accuracy, speedSource);
+
+    if (zone) {
+        const zoneLabel = 'Inside Zone ' + zone.properties.zone +
+            ' | Demo limit: ' + zone.properties.speed + ' km/h';
+        if (lastDetectedZone !== zoneLabel) updateStatus(zoneLabel);
+        lastDetectedZone = zoneLabel;
+    } else {
+        if (lastDetectedZone !== 'outside') updateStatus('GPS active | Outside all saved zones.');
+        lastDetectedZone = 'outside';
+    }
 });
 
-gpsControl.on('error', () => {
-  updateStatus('GPS ERROR: Check browser location permission.');
-  document.getElementById('gpsInfo').innerText = 'GPS location unavailable.';
+gpsControl.on('error', function() {
+    updateStatus('GPS error: allow location access in your browser and try again.');
+    document.getElementById('gpsInfo').innerText =
+        'GPS location unavailable. Use the map GPS button and allow location permission.';
+    setSpeedDisplay(null, null, null, 'GPS');
 });
 </script>
 </body>

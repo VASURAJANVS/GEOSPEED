@@ -56,10 +56,10 @@
 <h2>EV GeoSpeed - TCE Campus</h2>
 
 <div id="controls">
-    <button onclick="startZone('A')">Draw Zone A - 10 km/h</button>
-    <button onclick="startZone('B')">Draw Zone B - 15 km/h</button>
-    <button onclick="startZone('C')">Draw Zone C - 25 km/h</button>
-    <button onclick="finishZone()">Finish Zone</button>
+    <strong>Permanent campus zones</strong><br>
+    <span style="color:#b91c1c">Zone A: Main Canteen · 10 km/h</span> |
+    <span style="color:#a16207">Zone B: Automotive Research · 15 km/h</span> |
+    <span style="color:#166534">Zone C: TCE Road · 25 km/h</span>
 </div>
 
 <div id="status">Loading map and saved zones...</div>
@@ -82,23 +82,78 @@
 const map = new maplibregl.Map({
     container: 'map',
     style: 'https://tiles.openfreemap.org/styles/liberty',
-    center: [78.0798, 9.88162],
+    center: [78.0810, 9.8820],
     zoom: 16
 });
 
-// 2. PROJECT DATA
-let currentZone = null;
-let points = [];
-let zoneNumber = 0;
-let savedZones = [];
-
-const STORAGE_KEY = 'tce_geospeed_zones';
+// 2. PERMANENT CAMPUS ZONES
+// These polygons are approximate coordinates traced from the supplied screenshot.
+// They are embedded in this HTML, so they load on every device without LocalStorage.
 const limits = { A: 10, B: 15, C: 25 };
 
-// GPS speed estimation state
+const fixedZones = [
+    {
+        type: 'Feature',
+        properties: { zone: 'A', speed: 10, label: 'Main Canteen' },
+        geometry: {
+            type: 'Polygon',
+            coordinates: [[
+                [78.075337, 9.882635],
+                [78.078920, 9.882487],
+                [78.078985, 9.878111],
+                [78.074908, 9.878491],
+                [78.075337, 9.882635]
+            ]]
+        }
+    },
+    {
+        type: 'Feature',
+        properties: { zone: 'B', speed: 15, label: 'TS Srinivasan Centre / Automotive Research' },
+        geometry: {
+            type: 'Polygon',
+            coordinates: [[
+                [78.079650, 9.880648],
+                [78.085551, 9.880500],
+                [78.085036, 9.876631],
+                [78.079478, 9.876842],
+                [78.079650, 9.880648]
+            ]]
+        }
+    },
+    {
+        type: 'Feature',
+        properties: { zone: 'C', speed: 25, label: 'TCE Road' },
+        geometry: {
+            type: 'Polygon',
+            coordinates: [[
+                [78.074929, 9.888448],
+                [78.075573, 9.887264],
+                [78.077375, 9.887370],
+                [78.079156, 9.886926],
+                [78.079199, 9.883966],
+                [78.080015, 9.880986],
+                [78.085894, 9.880859],
+                [78.086216, 9.879823],
+                [78.085765, 9.877836],
+                [78.086581, 9.876039],
+                [78.087954, 9.876377],
+                [78.087632, 9.881409],
+                [78.082804, 9.882846],
+                [78.079972, 9.882888],
+                [78.079371, 9.883818],
+                [78.079371, 9.886884],
+                [78.079285, 9.888300],
+                [78.076538, 9.888765],
+                [78.074929, 9.888448]
+            ]]
+        }
+    }
+];
+
+let savedZones = fixedZones;
+let lastDetectedZone = null;
 let previousFix = null;
 let recentSpeeds = [];
-let lastDetectedZone = null;
 
 function updateStatus(message) {
     document.getElementById('status').innerText = message;
@@ -155,107 +210,7 @@ new maplibregl.Marker()
     .setPopup(new maplibregl.Popup().setText('Thiagarajar College of Engineering'))
     .addTo(map);
 
-// 4. DRAW ZONES
-function startZone(name) {
-    currentZone = name;
-    points = [];
-    updateStatus('Drawing Zone ' + name + '. Click at least 3 boundary points, then press Finish Zone.');
-}
-
-map.on('click', function(event) {
-    if (currentZone === null) return;
-
-    points.push([event.lngLat.lng, event.lngLat.lat]);
-    new maplibregl.Marker({ color: 'red' })
-        .setLngLat(event.lngLat)
-        .addTo(map);
-
-    updateStatus('Zone ' + currentZone + ': ' + points.length + ' boundary points selected.');
-});
-
-// 5. DISPLAY AND SAVE ZONES
-function displayZone(feature, index) {
-    const id = 'saved-zone-' + index;
-
-    if (map.getLayer(id + '-fill')) map.removeLayer(id + '-fill');
-    if (map.getLayer(id + '-border')) map.removeLayer(id + '-border');
-    if (map.getSource(id)) map.removeSource(id);
-
-    map.addSource(id, { type: 'geojson', data: feature });
-    const zone = feature.properties.zone;
-
-    map.addLayer({
-        id: id + '-fill',
-        type: 'fill',
-        source: id,
-        paint: {
-            'fill-color': zone === 'A' ? '#ff3333' : zone === 'B' ? '#ffcc00' : '#22aa66',
-            'fill-opacity': 0.35
-        }
-    });
-
-    map.addLayer({
-        id: id + '-border',
-        type: 'line',
-        source: id,
-        paint: { 'line-color': '#222222', 'line-width': 2 }
-    });
-}
-
-function saveZones() {
-    try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(savedZones));
-        return true;
-    } catch (error) {
-        alert('Could not save zones in this browser.');
-        return false;
-    }
-}
-
-map.on('load', function() {
-    try {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (stored) {
-            savedZones = JSON.parse(stored);
-            savedZones.forEach(function(feature, index) {
-                displayZone(feature, index);
-            });
-            zoneNumber = savedZones.length;
-            updateStatus(savedZones.length + ' saved zones restored. Press the GPS target button to start GPS.');
-        } else {
-            updateStatus('Map ready. Draw your zones or press the GPS target button.');
-        }
-    } catch (error) {
-        updateStatus('Could not restore saved zones. Check saved zone data.');
-    }
-});
-
-function finishZone() {
-    if (currentZone === null || points.length < 3) {
-        alert('Select a zone and click at least 3 boundary points.');
-        return;
-    }
-
-    const boundary = [...points, points[0]];
-    const feature = {
-        type: 'Feature',
-        properties: { zone: currentZone, speed: limits[currentZone] },
-        geometry: { type: 'Polygon', coordinates: [boundary] }
-    };
-
-    savedZones.push(feature);
-    if (!saveZones()) {
-        savedZones.pop();
-        return;
-    }
-
-    displayZone(feature, zoneNumber);
-    zoneNumber++;
-
-    updateStatus('Zone ' + currentZone + ' saved. Demo limit: ' + limits[currentZone] + ' km/h.');
-    currentZone = null;
-    points = [];
-}
+// Zone polygons are fixed in the source code and cannot be changed from the page.
 
 // 6. POINT-IN-POLYGON CHECK
 function isInsidePolygon(point, ring) {
